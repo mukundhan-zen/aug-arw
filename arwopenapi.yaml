@@ -1,0 +1,987 @@
+openapi: 3.0.3
+info:
+  title: Annuity Rate Watch API
+  description: |
+    The Annuity Rate Watch API provides comprehensive access to MYGA (Multi-Year Guaranteed Annuity), 
+    Fixed Indexed Annuity (FIA), and Traditional Fixed Annuity data. This API enables you to search 
+    for annuity products, retrieve detailed product information including rates, surrender schedules, 
+    and withdrawal provisions.
+    
+    ## Version 3 Changes
+    - Added common response elements (status, warnings/errors, posted-data)
+    - Updated `/myga` endpoint with common elements and status
+    - Changed `maxIssueAge_q` to `maxIssueAge_QL`
+    - Added `/search` endpoint for filtering products by age, state, and premium
+    - Added `/details` endpoint for extended annuity information
+    
+    ## Authentication
+    All API requests require Bearer Token authentication. Your bearer token will be provided to you 
+    and can be retrieved/reset through the API portal.
+    
+    ## Base URL
+    `https://api.annuityratewatch.com/rest`
+  version: "3.0"
+  contact:
+    name: Annuity Rate Watch API Support
+    url: https://api.annuityratewatch.com
+  termsOfService: https://api.annuityratewatch.com/terms
+  
+servers:
+  - url: https://api.annuityratewatch.com/rest
+    description: Production server
+
+security:
+  - BearerAuth: []
+
+tags:
+  - name: MYGA Rates
+    description: Operations for retrieving Multi-Year Guaranteed Annuity rates and information
+  - name: Annuity Search
+    description: Search and filter annuity products by various criteria
+  - name: Annuity Details
+    description: Retrieve detailed information about specific annuity products
+  - name: Common
+    description: Common utility endpoints
+
+paths:
+  /rates/v3/myga:
+    get:
+      tags:
+        - MYGA Rates
+      summary: Get MYGA rates
+      description: |
+        Returns an unordered list of Multi-Year Guaranteed Annuities (MYGAs) including:
+        - State availability
+        - Premium ranges (qualified and non-qualified)
+        - Issue ages
+        - Basic withdrawal provisions
+        - Current and optionally future rates
+        
+        This endpoint provides a comprehensive view of MYGA products with their current rate 
+        information and key provisions.
+      operationId: getMYGARates
+      parameters:
+        - name: Limit
+          in: query
+          description: Limits the number of MYGA records returned in the response
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            example: 50
+        - name: Page
+          in: query
+          description: |
+            Sets the offset for returned records using pagination. 
+            Example: limit=10, page=2 returns records 11-20
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            example: 1
+        - name: NextRate
+          in: query
+          description: |
+            Whether to include rate data for the next future effective date, if available. 
+            When true, the response includes a "nextRates" object with future rate information.
+          required: false
+          schema:
+            type: boolean
+            default: false
+            example: false
+      responses:
+        '200':
+          description: Successful response with MYGA data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MYGAResponse'
+              example:
+                statuscode: 200
+                statustext: "OK"
+                message: ""
+                data:
+                  Recordcount: 150
+                  Limit: 50
+                  Page: 1
+                  MYGAs:
+                    - companyName: "AIG"
+                      bestRating: "A"
+                      annuityName: "American Pathway Fixed 5 Annuity - GROP"
+                      maxIssueAge_QL: 90
+                      maxIssueAge_NQ: 90
+                      premiumMin_NQ: 5000.00
+                      premiumMin_QL: 2000.00
+                      premiumMax: 99999.00
+                      statesAvailable: "AK,AL,AR,AZ,CA,CO,CT,DC,DE,FL,GA"
+                      statesNotAvailable: "NY,PR,VI"
+                      withdrawalInterest: true
+                      withdrawalCumulativeInterest: true
+                      withdrawalAllowedYear1: "Interest Only"
+                      withdrawalAllowed: "15%"
+                      rates:
+                        effectiveDate: "2023-11-18"
+                        fixedRate: 1.90
+                        interestRateBonus: 0.00
+                        guaranteedYieldToSurrender: 1.90
+                        rateGuaranteedYears: 5
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /annuities/search:
+    post:
+      tags:
+        - Annuity Search
+      summary: Search annuity products
+      description: |
+        Search Fixed Indexed Annuities (FIA), MYGA, and Traditional Fixed annuities using 
+        state, age, and premium filters. Returns a summary list of products including:
+        - Carrier information
+        - Product name and type
+        - State availability
+        - Premium ranges
+        - Maximum issue ages
+        - Surrender period information
+        
+        Use the returned REQUEST_ID and ANNUITY_CODEs to retrieve detailed information 
+        via the `/details` endpoint.
+      operationId: searchAnnuities
+      parameters:
+        - name: Limit
+          in: query
+          description: Limits the number of annuity records returned in the response
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            example: 20
+      requestBody:
+        required: true
+        description: Search criteria for filtering annuity products
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnuitySearchRequest'
+            examples:
+              basicSearch:
+                summary: Basic search example
+                value:
+                  age: 55
+                  state: "SD"
+                  type: "Fixed"
+                  amount: 125000
+                  qualified: false
+              paginatedSearch:
+                summary: Search with pagination
+                value:
+                  age: 55
+                  state: "SD"
+                  type: "FIA"
+                  amount: 125000
+                  qualified: false
+                  limit: 20
+                  page: 3
+      responses:
+        '200':
+          description: Successful search with matching annuities
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnuitySearchResponse'
+              example:
+                statuscode: 200
+                statustext: "OK"
+                message: ""
+                request_id: "C119EE39-85FF-417F-8330-32E95B2A4D37"
+                requestBody:
+                  age: 55
+                  state: "SD"
+                  type: "Fixed"
+                  amount: 125000
+                  qualified: false
+                data:
+                  Recordcount: 45
+                  Limit: 20
+                  Page: 1
+                  Annuities:
+                    - companyName: "AIG"
+                      annuityCode: "AA6CCB"
+                      annuityName: "American Pathway 5 - 1 Year Premium Bonus GROP"
+                      annuityType: "Fixed"
+                      bestRating: "A"
+                      maxIssueAge_QL: 90
+                      maxIssueAge_NQ: 90
+                      premiumMax: 1000000.00
+                      premiumMin_NQ: 100000.00
+                      premiumMin_LQ: 100000.00
+                      statesAvailable: "AK,AL,AR,AZ,CA,CO,CT"
+                      statesNotAvailable: "NY,PR,VI"
+                      surrenderPeriodYears: 10
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /annuities/details:
+    post:
+      tags:
+        - Annuity Details
+      summary: Get detailed annuity information
+      description: |
+        Returns comprehensive annuity information including:
+        - Account details and rate structures
+        - Premium bands with specific rates
+        - Complete surrender charge schedules by state and age
+        - Withdrawal provisions and restrictions
+        - Window periods for penalty-free withdrawals
+        
+        This endpoint supports multiple request formats:
+        1. Using request_id and annuity_code_list from a previous /search call
+        2. Direct search using carrier, age, state, amount, type, and qualified parameters
+        3. All annuities (no parameters) - returns all products in your catalog
+        
+        As of March 2024, you can also filter by carrierCode to retrieve products from 
+        a specific carrier.
+      operationId: getAnnuityDetails
+      requestBody:
+        required: false
+        description: |
+          Request body can contain either:
+          - request_id and annuity_code_list from /search results
+          - Direct search parameters (carrierCode, age, state, amount, type, qualified)
+          - Empty for all annuities
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnuityDetailsRequest'
+            examples:
+              fromSearchResults:
+                summary: Using search results
+                value:
+                  request_id: "8C24A88C-C3PO-447F-R2D2-6B41C3CTK421"
+                  annuity_code_list: ["AA6CCB", "AAS6BB", "AA6B9C"]
+              directSearch:
+                summary: Direct search with parameters
+                value:
+                  carrierCode: "RRRVG"
+                  age: 55
+                  state: "MA"
+                  amount: 120000
+                  type: "Fixed"
+                  qualified: false
+                  limit: 20
+                  page: 1
+              byCarrier:
+                summary: Filter by carrier
+                value:
+                  carrierCode: "RRRVG"
+                  limit: 50
+      responses:
+        '200':
+          description: Successful response with detailed annuity information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnuityDetailsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /common/carrier/list:
+    get:
+      tags:
+        - Common
+      summary: Get list of carriers
+      description: |
+        Returns a list of all available insurance carriers with their carrier codes. 
+        Use the carrierCode values with the /details endpoint to filter products by carrier.
+        
+        This endpoint was added in March 2024 to support carrier-specific filtering.
+      operationId: getCarrierList
+      responses:
+        '200':
+          description: Successful response with carrier list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  statuscode:
+                    type: integer
+                    example: 200
+                  statustext:
+                    type: string
+                    example: "OK"
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        carrierCode:
+                          type: string
+                          description: Unique carrier code identifier
+                          example: "RRRVG"
+                        carrierName:
+                          type: string
+                          description: Full carrier/company name
+                          example: "Delaware Life"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Bearer token authentication. Include your API token in the Authorization header:
+        `Authorization: Bearer YOUR_TOKEN_HERE`
+        
+        Your bearer token will be provided to you and can be retrieved/reset through 
+        the API portal.
+
+  schemas:
+    MYGAResponse:
+      type: object
+      description: Response object for MYGA rates endpoint
+      properties:
+        statuscode:
+          type: integer
+          description: HTTP status code (200 for success)
+          example: 200
+        statustext:
+          type: string
+          description: HTTP status text
+          example: "OK"
+        message:
+          type: string
+          description: Additional informational message (usually blank on success)
+          example: ""
+        data:
+          type: object
+          properties:
+            Recordcount:
+              type: integer
+              description: Total number of MYGA records available
+              example: 150
+            Limit:
+              type: integer
+              description: Number of records returned in this response
+              example: 50
+            Page:
+              type: integer
+              description: Current page number (results begin at record limit*page)
+              example: 1
+            MYGAs:
+              type: array
+              description: Array of MYGA product objects
+              items:
+                $ref: '#/components/schemas/MYGAProduct'
+
+    MYGAProduct:
+      type: object
+      description: MYGA product information including rates and provisions
+      properties:
+        companyName:
+          type: string
+          description: Insurance carrier/company name
+          maxLength: 100
+          example: "AIG"
+        bestRating:
+          type: string
+          description: A.M. Best rating for the carrier
+          enum: ["A++", "A+", "A", "A-", "B++", "B+", "B", "B-", "NR"]
+          example: "A"
+        annuityName:
+          type: string
+          description: Full product name
+          maxLength: 100
+          example: "American Pathway Fixed 5 Annuity - GROP"
+        maxIssueAge_QL:
+          type: integer
+          description: Maximum issue age for qualified funds
+          example: 90
+        maxIssueAge_NQ:
+          type: integer
+          description: Maximum issue age for non-qualified funds
+          example: 90
+        premiumMin_NQ:
+          type: number
+          format: double
+          description: Minimum premium for non-qualified funds
+          example: 5000.00
+        premiumMin_QL:
+          type: number
+          format: double
+          description: Minimum premium for qualified funds
+          example: 2000.00
+        premiumMax:
+          type: number
+          format: double
+          description: Maximum premium amount
+          example: 99999.00
+        statesAvailable:
+          type: string
+          description: Comma-delimited list of state abbreviations where product is available
+          example: "AK,AL,AR,AZ,CA,CO,CT,DC,DE,FL,GA,HI,IA,ID,IL,IN,KS,KY,LA,MA,MD,ME,MI,MN,MO,MS,MT,NC,ND,NE,NH,NJ,NM,NV,OH,OK,OR,PA,RI,SC,SD,TN,TX,UT,VA,VT,WA,WI,WV,WY"
+        statesNotAvailable:
+          type: string
+          description: Comma-delimited list of state abbreviations where product is not available
+          example: "NY,PR,VI"
+        withdrawalInterest:
+          type: boolean
+          description: Whether interest withdrawals are allowed
+          example: true
+        withdrawalCumulativeInterest:
+          type: boolean
+          description: Whether cumulative interest withdrawals are allowed
+          example: true
+        withdrawalAllowedYear1:
+          type: string
+          description: Type of withdrawal allowed in year 1
+          enum: ["Interest Only", "5%", "7%", "8%", "10%", "12%", "15%", "20%", "30%", "100%"]
+          example: "Interest Only"
+        withdrawalAllowed:
+          type: string
+          description: Type of withdrawal allowed in subsequent years
+          enum: ["Interest Only", "5%", "7%", "8%", "10%", "12%", "15%", "20%", "30%", "100%"]
+          example: "15%"
+        rates:
+          $ref: '#/components/schemas/RateInfo'
+        nextRates:
+          $ref: '#/components/schemas/RateInfo'
+          description: Future rate information (only present if NextRate parameter is true)
+
+    RateInfo:
+      type: object
+      description: Rate information for a specific effective date
+      required:
+        - effectiveDate
+      properties:
+        effectiveDate:
+          type: string
+          format: date
+          description: Date when this rate becomes effective
+          example: "2023-11-18"
+        fixedRate:
+          type: number
+          format: double
+          description: Fixed interest rate (MYGA/Fixed products only)
+          example: 1.90
+        interestRateBonus:
+          type: number
+          format: double
+          description: Bonus interest rate (if applicable)
+          example: 0.00
+        guaranteedYieldToSurrender:
+          type: number
+          format: double
+          description: Guaranteed yield to surrender period
+          example: 1.90
+        rateGuaranteedYears:
+          type: integer
+          description: Number of years the rate is guaranteed
+          example: 5
+        cap:
+          type: number
+          format: double
+          description: Cap rate (FIA products only)
+          example: 7.50
+        spread:
+          type: number
+          format: double
+          description: Spread rate (FIA products only)
+          example: 2.50
+        partRate:
+          type: number
+          format: double
+          description: Participation rate (FIA products only)
+          example: 80.00
+
+    AnnuitySearchRequest:
+      type: object
+      description: Search criteria for filtering annuity products
+      required:
+        - age
+        - state
+        - type
+        - amount
+        - qualified
+      properties:
+        age:
+          type: integer
+          description: Age of the annuitant
+          minimum: 0
+          maximum: 120
+          example: 55
+        state:
+          type: string
+          description: Two-letter state abbreviation
+          pattern: '^[A-Z]{2}$'
+          example: "SD"
+        type:
+          type: string
+          description: Type of annuity product
+          enum: ["MYGA", "Fixed", "FIA"]
+          example: "Fixed"
+        amount:
+          type: number
+          format: double
+          description: Premium amount
+          minimum: 0
+          example: 125000
+        qualified:
+          type: boolean
+          description: Whether the funds are qualified (IRA, 401k, etc.)
+          example: false
+        limit:
+          type: integer
+          description: Maximum number of results to return
+          minimum: 1
+          maximum: 1000
+          example: 20
+        page:
+          type: integer
+          description: Page number for pagination (starts at 1)
+          minimum: 1
+          example: 1
+
+    AnnuitySearchResponse:
+      type: object
+      description: Search results with summary information for matching annuities
+      properties:
+        statuscode:
+          type: integer
+          description: HTTP status code
+          example: 200
+        statustext:
+          type: string
+          description: HTTP status text
+          example: "OK"
+        message:
+          type: string
+          description: Additional informational message
+          example: ""
+        request_id:
+          type: string
+          format: uuid
+          description: Unique identifier for this search request (use with /details endpoint)
+          example: "C119EE39-85FF-417F-8330-32E95B2A4D37"
+        requestBody:
+          $ref: '#/components/schemas/AnnuitySearchRequest'
+        data:
+          type: object
+          properties:
+            Recordcount:
+              type: integer
+              description: Total number of matching annuities
+              example: 45
+            Limit:
+              type: integer
+              description: Number of records returned
+              example: 20
+            Page:
+              type: integer
+              description: Current page number
+              example: 1
+            Annuities:
+              type: array
+              description: Array of annuity summary objects
+              items:
+                $ref: '#/components/schemas/AnnuitySummary'
+
+    AnnuitySummary:
+      type: object
+      description: Summary information for an annuity product
+      properties:
+        companyName:
+          type: string
+          description: Insurance carrier name
+          maxLength: 100
+          example: "AIG"
+        annuityCode:
+          type: string
+          description: Unique product code (use with /details endpoint)
+          example: "AA6CCB"
+        annuityName:
+          type: string
+          description: Product name
+          maxLength: 100
+          example: "American Pathway 5 - 1 Year Premium Bonus GROP"
+        annuityType:
+          type: string
+          description: Product type
+          enum: ["MYGA", "Fixed", "FIA"]
+          example: "Fixed"
+        bestRating:
+          type: string
+          description: A.M. Best rating
+          example: "A"
+        maxIssueAge_QL:
+          type: integer
+          description: Maximum issue age for qualified funds
+          example: 90
+        maxIssueAge_NQ:
+          type: integer
+          description: Maximum issue age for non-qualified funds
+          example: 90
+        premiumMax:
+          type: number
+          format: double
+          description: Maximum premium
+          example: 1000000.00
+        premiumMin_NQ:
+          type: number
+          format: double
+          description: Minimum premium for non-qualified funds
+          example: 100000.00
+        premiumMin_LQ:
+          type: number
+          format: double
+          description: Minimum premium for qualified funds
+          example: 100000.00
+        statesAvailable:
+          type: string
+          description: Comma-delimited list of available states
+          example: "AK,AL,AR,AZ,CA,CO,CT"
+        statesNotAvailable:
+          type: string
+          description: Comma-delimited list of unavailable states
+          example: "NY,PR,VI"
+        surrenderPeriodYears:
+          type: integer
+          description: Number of surrender charge years
+          example: 10
+
+    AnnuityDetailsRequest:
+      type: object
+      description: Request for detailed annuity information
+      properties:
+        request_id:
+          type: string
+          format: uuid
+          description: Request ID from /search endpoint
+          example: "8C24A88C-C3PO-447F-R2D2-6B41C3CTK421"
+        annuity_code_list:
+          type: array
+          description: List of annuity codes to retrieve details for
+          items:
+            type: string
+          example: ["AA6CCB", "AAS6BB", "AA6B9C"]
+        carrierCode:
+          type: string
+          description: Filter by specific carrier code (added March 2024)
+          example: "RRRVG"
+        age:
+          type: integer
+          description: Age for direct search
+          example: 55
+        state:
+          type: string
+          description: State for direct search
+          example: "MA"
+        amount:
+          type: number
+          description: Premium amount for direct search
+          example: 120000
+        type:
+          type: string
+          enum: ["MYGA", "Fixed", "FIA"]
+          description: Product type for direct search
+          example: "Fixed"
+        qualified:
+          type: boolean
+          description: Qualified funds indicator for direct search
+          example: false
+        limit:
+          type: integer
+          description: Maximum results to return
+          example: 20
+        page:
+          type: integer
+          description: Page number for pagination
+          example: 1
+
+    AnnuityDetailsResponse:
+      type: object
+      description: Detailed annuity information response
+      properties:
+        statuscode:
+          type: integer
+          example: 200
+        statustext:
+          type: string
+          example: "OK"
+        message:
+          type: string
+          example: ""
+        requestBody:
+          type: object
+          description: Echo of the request parameters
+        data:
+          type: object
+          properties:
+            Recordcount:
+              type: integer
+              description: Number of records returned
+            Limit:
+              type: integer
+              description: Limit used
+            Page:
+              type: integer
+              description: Page number
+            Annuities:
+              type: array
+              items:
+                $ref: '#/components/schemas/AnnuityDetail'
+
+    AnnuityDetail:
+      type: object
+      description: Comprehensive annuity product details
+      properties:
+        companyCode:
+          type: string
+          description: Unique carrier code
+          example: "RRGD2"
+        companyName:
+          type: string
+          description: Carrier name
+          example: "Delaware Life"
+        annuityCode:
+          type: string
+          description: Unique product code
+          example: "AAS6BB"
+        annuityName:
+          type: string
+          description: Product name
+          example: "Target Income 10"
+        annuityType:
+          type: string
+          enum: ["MYGA", "Fixed", "FIA"]
+          description: Product type
+          example: "FIA"
+        bestRating:
+          type: string
+          description: A.M. Best rating
+          example: "A-"
+        statesAvailable:
+          type: string
+          description: Available states (comma-delimited)
+        statesNotAvailable:
+          type: string
+          description: Unavailable states (comma-delimited)
+        surrenderPeriodYears:
+          type: integer
+          description: Surrender period length
+          example: 10
+        withdrawalAllowed:
+          type: string
+          description: Allowed withdrawal percentage
+          example: "10%"
+        withdrawalAllowedYear1:
+          type: string
+          description: Year 1 withdrawal allowance
+          example: "10%"
+        withdrawalInterest:
+          type: boolean
+          description: Interest withdrawals allowed
+          example: true
+        withdrawalCumulativeInterest:
+          type: boolean
+          description: Cumulative interest withdrawals allowed
+          example: true
+        windowBeforeOrAfter:
+          type: string
+          enum: ["Before", "After", "none"]
+          description: Timing of withdrawal window
+          example: "none"
+        windowAtYear:
+          type: integer
+          description: Year when withdrawal window occurs (0 = issue year)
+          example: 10
+        windowDaysToExercise:
+          type: integer
+          description: Number of days for withdrawal window
+          example: 30
+        surrenderYears:
+          type: array
+          description: Surrender charge schedules
+          items:
+            $ref: '#/components/schemas/SurrenderSchedule'
+        accountCount:
+          type: number
+          description: Number of available accounts/options
+          example: 9
+        accounts:
+          type: array
+          description: Account/option details with rates
+          items:
+            $ref: '#/components/schemas/Account'
+
+    SurrenderSchedule:
+      type: object
+      description: Surrender charge schedule for specific states/ages/premiums
+      properties:
+        states:
+          type: string
+          description: Applicable states (comma-delimited)
+          example: "AK,CT,DE,FL,IA"
+        fromAge:
+          type: integer
+          description: Starting age of range (0 = no lower limit)
+          example: 0
+        toAge:
+          type: string
+          description: Ending age of range (empty = no upper limit)
+          example: ""
+        premiumMin_QL:
+          type: number
+          description: Minimum qualified premium
+          example: 25000.00
+        premiumMin_NQ:
+          type: number
+          description: Minimum non-qualified premium
+          example: 25000.00
+        premiumMax:
+          type: number
+          description: Maximum premium
+          example: 99999.00
+        ratesByYear:
+          type: array
+          description: Surrender charges by year
+          items:
+            type: object
+            properties:
+              year:
+                type: integer
+                description: Surrender year
+                example: 1
+              rate:
+                type: number
+                description: Surrender charge percentage
+                example: 10.00
+
+    Account:
+      type: object
+      description: Account/option information with banded rates
+      properties:
+        name:
+          type: string
+          description: |
+            Account name for FIA products. 
+            For Fixed/MYGA products, this is a placeholder (e.g., "Fixed" or "MYGA")
+          maxLength: 100
+          example: "1 Year S&P 500 with Participation"
+        bands:
+          type: array
+          description: |
+            Premium bands with associated rates. 
+            When search criteria specify exact premium, only matching band is returned.
+          items:
+            $ref: '#/components/schemas/Band'
+
+    Band:
+      type: object
+      description: Premium band with specific rate information
+      properties:
+        premiumMin_QL:
+          type: number
+          description: Minimum qualified premium for this band
+          example: 25000.00
+        premiumMin_NQ:
+          type: number
+          description: Minimum non-qualified premium for this band
+          example: 25000.00
+        premiumMax:
+          type: number
+          description: Maximum premium for this band
+          example: 99999.00
+        rates:
+          type: array
+          description: |
+            Rate information for different effective dates. 
+            Only effectiveDate is guaranteed; other fields appear only if applicable.
+          items:
+            $ref: '#/components/schemas/RateInfo'
+
+    ErrorResponse:
+      type: object
+      description: Error response structure
+      properties:
+        statuscode:
+          type: integer
+          description: HTTP status code
+          example: 400
+        statustext:
+          type: string
+          description: HTTP status text
+          example: "Bad Request"
+        error:
+          type: string
+          description: User-friendly error message
+          example: "Invalid state code"
+        valid_values:
+          type: array
+          description: Valid values for the erroneous parameter (when applicable)
+          items:
+            type: string
+          example: ["AK", "AL", "AR", "AZ", "CA"]
+
+  responses:
+    BadRequest:
+      description: Bad request - Invalid parameters
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            statuscode: 400
+            statustext: "Bad Request"
+            error: "Invalid state code"
+            valid_values: ["AK", "AL", "AR", "AZ", "CA", "CO", "CT", "DC", "DE", "FL"]
+
+    Unauthorized:
+      description: Unauthorized - Missing or invalid bearer token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            statuscode: 401
+            statustext: "Unauthorized"
+            error: "Invalid or missing bearer token"
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            statuscode: 404
+            statustext: "Not Found"
+            error: "No matching products found"
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            statuscode: 500
+            statustext: "Internal Server Error"
+            error: "An unexpected error occurred"
